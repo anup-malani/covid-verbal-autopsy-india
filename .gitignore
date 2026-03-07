@@ -1,0 +1,18 @@
+# Stata temporary files
+*.log
+*.smcl
+*.stswp
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*~
+*.swp
+*.swo
+
+# R temporary files
+.Rhistory
+.RData
+.Rproj.user/

@@ -1,0 +1,165 @@
+---
+title: "StateMap"
+author: "Wanran Zhao"
+date: "2023-08-28"
+output: html_document
+---
+
+```{r include=FALSE}
+root = ifelse(system("whoami") =="amalani", "/Users/amalani/Dropbox (UChicago Law)/COVID - Mortality - Verbal autopsy", "/Volumes/Work-SSD/Dropbox/Anup_COVID/COVID - Mortality - Verbal autopsy"	)
+
+pre_input = "/data/analysis/pre_input/20231011final"
+
+# date_of_DEATH = "dod_censored" 
+date_of_DEATH = "mid_dor"
+input = paste0("/data/analysis/input/20231011final/", date_of_DEATH)
+output = paste0("/data/analysis/output/20231011final/", date_of_DEATH, "/StateMap")
+```
+
+```{r include=FALSE}
+library(sf)
+# library(tmap)
+library(RColorBrewer)
+library(haven)
+library(ggplot2)
+library(dplyr)
+library(ggrepel)
+```
+
+```{r}
+graph_theme <- theme(legend.key=element_rect(fill=NA), 
+                       panel.grid.major = element_blank(),
+                       panel.grid.minor = element_blank(),
+                       panel.border = element_blank(), 
+                       panel.background = element_blank(),
+                       axis.text.x = element_blank(),
+                       axis.text.y = element_blank(),
+                       axis.title.y = element_blank(),
+                       axis.title.x = element_blank(),
+                       axis.ticks.x = element_blank(),
+                       axis.ticks.y = element_blank(),
+                       legend.title = element_text(size=10, face="bold"),
+                       legend.text = element_text(size = 10),
+                       plot.title = element_text(face="bold", vjust=1)) 
+```
+
+```{r include=FALSE}
+shp = st_read(paste0(root, pre_input, '/Map/gadm41_IND_shp/gadm41_IND_1.shp'))
+covid_dr_state <- read_dta(paste0(root, input, "/using_msc_income/covid_dr_state.dta"))
+```
+
+```{r include=FALSE}
+shp = shp %>% 
+  mutate(NAME_1 = ifelse(NAME_1=="NCT of Delhi", "Delhi", NAME_1)) %>%
+  mutate(NAME_1 = ifelse(NAME_1=="Jammu and Kashmir", "Jammu & Kashmir", NAME_1))
+  
+unique(shp$NAME_1)
+```
+
+```{r}
+covid_dr_state$ann_adj_coviddr_pwt_label  = scales::label_percent(accuracy = 0.01)(covid_dr_state$ann_adj_coviddr_pwt)
+```
+
+```{r echo=FALSE, warning=TRUE}
+dt = merge(shp, covid_dr_state, by.x = "NAME_1", by.y = "state", all.x = TRUE, all.y = FALSE)
+dt$na = "NA"
+```
+
+
+```{r eval=FALSE, include=FALSE}
+ggplot(data = dt) + 
+  geom_sf(aes(fill = ann_adj_coviddr_pwt)) + 
+  geom_label_repel(aes(label = ann_adj_coviddr_pwt_label, 
+                      geometry = geometry), 
+                  stat = "sf_coordinates",
+                  label.size = NA,
+                  size = 2,
+                  fill = alpha(c("white"),0.6)) +
+  # scale_color_manual(guide = FALSE, values = c("black", "white")) +
+  scale_fill_gradient2(low="white", high="red", na.value="grey") + 
+  guides(fill=guide_legend(title="Death Rate")) + 
+  ggtitle("Annualized population death rate from COVID (2020-2021)") + 
+  #geom_text_repel(aes(x = , y = , label = ann_adj_coviddr_pwt_percent)) +
+  graph_theme  # + theme_void()
+# ggsave(filename=paste0(root, output, '/jenks.png'))
+```
+
+```{r}
+ggplot(data = dt) + 
+  geom_sf(aes(fill = ann_adj_coviddr_pwt, color = na)) + 
+  geom_label_repel(aes(label = ann_adj_coviddr_pwt_label, 
+                      geometry = geometry), 
+                  stat = "sf_coordinates",
+                  label.size = NA,
+                  size = 2,
+                  fill = alpha(c("white"),0.6)) +
+  # scale_color_manual(guide = FALSE, values = c("black", "white")) +
+  scale_fill_gradient2(low="white", high="red", na.value="grey", 
+                      breaks = seq(0,0.006,0.002),
+                      labels = scales::label_percent(suffix = " %", accuracy = 0.01)) + 
+  guides(fill=guide_legend(title="Death Rate"),
+         color=guide_legend("No data", override.aes=list(fill="grey"))) + 
+  ggtitle("Annualized population death rate from COVID (2020 Jan - 2021 Oct)") + 
+  #geom_text_repel(aes(x = , y = , label = ann_adj_coviddr_pwt_percent)) +
+  graph_theme  # + theme_void()
+ggsave(filename=paste0(root, output, '/jenks.png'))
+```
+
+
+COVID death data from the following states are missing. In other words, they are states of India but CPHS do not have their data.
+```{r}
+unique(dt$NAME_1[is.na(dt$adj_coviddeath_pwt)])
+```
+
+```{r eval=FALSE, include=FALSE}
+# tmap_style("classic")
+graph_2 = tm_shape(dt) + 
+  tm_fill("ann_adj_coviddr_pwt", style = "jenks", legend.hist = FALSE, 
+          title = "Death rate") +
+  tm_borders(alpha=.1) +
+  tm_text("ann_adj_coviddr_pwt_percent", size = 0.25) + 
+  # tm_compass(text.size = 0.7, position=c('RIGHT', 'TOP')) +
+  tm_layout(legend.outside = TRUE, legend.position = c('right','bottom'),
+            legend.title.size = 1,
+            main.title ="Annualized population death rate from COVID",
+            # main.title.size = 0.5, 
+            frame = FALSE) 
+  #tm_scale_bar(position = c('left','top')) 
+  #tm_credits("Data from American Community Survey.", position = c('left','top')) +
+  #tm_credits("Created by Wanran Zhao 2023.", position = c('left','top')) 
+graph_2
+# tmap_save(graph_2, filename=paste0(root, output, '/jenks.png'))
+```
+
+```{r eval=FALSE, include=FALSE}
+graph = tm_shape(dt) + 
+  tm_fill("ann_adj_coviddr_pwt", style = "quantile", legend.hist = FALSE, 
+          title = "Death rate") +
+  tm_borders(alpha=.1) +
+  tm_text("ann_adj_coviddr_pwt_percent") + 
+  # tm_compass(text.size = 0.7, position=c('RIGHT', 'TOP')) +
+  tm_layout(legend.outside = TRUE, legend.position = c('right','bottom'),
+            legend.title.size = 1,
+            main.title ="Annualized population death rate from COVID",
+            # main.title.size = 0.5, 
+            frame = FALSE) 
+  #tm_scale_bar(position = c('left','top')) 
+  #tm_credits("Data from American Community Survey.", position = c('left','top')) +
+  #tm_credits("Created by Wanran Zhao 2023.", position = c('left','top')) 
+tmap_save(graph, filename=paste0(root, output, '/quantile.png'))
+```
+
+```{r eval=FALSE, include=FALSE}
+shp$random = rnorm(nrow(shp))
+tm_shape(shp) + 
+  tm_fill("random", style = "quantile", legend.hist = FALSE, 
+          title = "Random Varaible") +
+  tm_borders(alpha=.1) +
+  # tm_compass(text.size = 0.7, position=c('RIGHT', 'TOP')) +
+  tm_layout(legend.title.size = 1, legend.outside = TRUE, legend.position = c('right','bottom'),
+            main.title ="Covid Death Rate, State Level",
+            main.title.fontface = "bold", 
+            frame = FALSE) 
+```
+
+
